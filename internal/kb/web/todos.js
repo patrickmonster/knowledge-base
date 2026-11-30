@@ -805,9 +805,13 @@ function todoDialog(parent,project,ctx,t){
   const canWrite=['owner','admin','editor'].includes(project.role), editing=!!t.id;
   const dialog=el('dialog',undefined,'review-dialog todo-dialog'),form=el('form');
   dialog.append(el('h2',editing?(canWrite?'할 일 수정':t.title):'새 할 일'));
-  const title=field(form,'제목','title','text',t.title||'');title.maxLength=200;
-  const bodyLabel=el('label','내용 (선택)'),body=el('textarea');body.name='body';body.rows=4;body.maxLength=10000;body.value=t.body||'';bodyLabel.append(body);form.append(bodyLabel);
-  const grid=el('div',undefined,'todo-form-grid');form.append(grid);
+  // Two columns: the document (title, body, relations, linked work) on the left,
+  // its status values on the right. They stack on narrow screens.
+  const cols=el('div',undefined,'todo-form-cols'),main=el('div',undefined,'todo-form-main'),grid=el('div',undefined,'todo-form-grid');
+  main.append(el('h3','문서','todo-form-section'));grid.append(el('h3','상태값','todo-form-section'));
+  cols.append(main,grid);form.append(cols);
+  const title=field(main,'제목','title','text',t.title||'');title.maxLength=200;
+  const bodyLabel=el('label','내용 (선택)'),body=el('textarea');body.name='body';body.rows=8;body.maxLength=10000;body.value=t.body||'';bodyLabel.append(body);main.append(bodyLabel);
   const status=selectField(grid,'상태','status',todoStatuses);status.value=t.status||'not_started';
   const priority=selectField(grid,'우선순위','priority',todoPriorities);priority.value=t.priority||'medium';
   const cat=field(grid,'분류 (선택)','category','text',t.category||'');cat.required=false;cat.maxLength=50;
@@ -821,11 +825,11 @@ function todoDialog(parent,project,ctx,t){
   const due=field(grid,'마감일 (선택)','due_date','date',t.due_date||'');due.required=false;
   const branch=field(grid,'작업 브랜치 (반영 대기)','branch','text',t.branch||'');branch.required=false;branch.maxLength=200;
   branch.placeholder='예: feat/todo-pending-release';branch.spellcheck=false;branch.autocomplete='off';
-  const relations=todoRelationsSection(ctx,t,canWrite);form.append(relations.node);
-  if(editing&&t.resolution==='dropped')form.append(el('p','폐기로 닫힌 할 일입니다'+(t.resolution_note?` — 사유: ${t.resolution_note}`:'.'),'todo-dropped-note'));
+  const relations=todoRelationsSection(ctx,t,canWrite);main.append(relations.node);
+  if(editing&&t.resolution==='dropped')grid.append(el('p','폐기로 닫힌 할 일입니다'+(t.resolution_note?` — 사유: ${t.resolution_note}`:'.'),'todo-dropped-note'));
   if(editing){
-    form.append(el('p',`${t.created_by_name||''} 작성 · ${new Date(t.updated_at).toLocaleString()} 수정`,'small muted'));
-    const slot=el('div');form.append(slot);
+    grid.append(el('p',`${t.created_by_name||''} 작성 · ${new Date(t.updated_at).toLocaleString()} 수정`,'small muted'));
+    const slot=el('div');main.append(slot);
     Promise.all([todoTasksSection(project,t,ctx),todoIssuesSection(project,t)]).then(s=>slot.replaceWith(...s));
   }
   const actions=el('div',undefined,'actions review-dialog-actions');
