@@ -46,9 +46,9 @@ func passwordWork(ctx context.Context, fn func() string) (string, error) {
 }
 func HashPassword(ctx context.Context, password string) (string, error) {
 	if utf8.RuneCountInString(password) > 128 {
-		return "", problem("INVALID_INPUT", "password must have 12–128 characters.")
+		return "", problem("INVALID_INPUT", "password must have 6–128 characters.")
 	}
-	if err := bounded("password", password, 12, 128); err != nil {
+	if err := bounded("password", password, 6, 128); err != nil {
 		return "", err
 	}
 	return passwordWork(ctx, func() string {
