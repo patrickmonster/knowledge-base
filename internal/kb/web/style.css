@@ -124,3 +124,4 @@ html:has(dialog[open]){overflow:hidden}dialog{overscroll-behavior:contain}
 .wiki-lead > .wiki-section-edit { position: absolute; top: 0; right: 0; }
 .wiki-section-form { display: grid; gap: .6rem; margin-block: .75rem; padding: .75rem; border: 1px solid var(--uomo-border); background: #fff; }
 @media (hover: none) { .wiki-section-edit { opacity: 1; } .wiki-edit-hint { display: none; } }
+.todo-list-row[draggable="true"]{cursor:grab}.todo-list-row.dragging{opacity:.45}.todo-list-row.drop-before{box-shadow:inset 0 3px 0 #222222}.todo-list-group.drop-target{outline:2px solid #767676;outline-offset:-2px}.todo-list-group.drop-target .todo-list-head{background:#e4e4e4}.todo-list-group.empty{display:none}.todo-board.drag-active .todo-list-group.empty{display:block}.todo-board.drag-active .todo-list-group.empty .todo-list-head{min-height:44px;border:1px dashed #c2c2c2}
