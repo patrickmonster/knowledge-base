@@ -85,7 +85,7 @@ Docker가 필요합니다. `.env`는 커밋하지 않습니다.
 cp .env.example .env
 ```
 
-`.env`의 `POSTGRES_PASSWORD`를 URL에 사용할 수 있는 충분히 긴 임의 값(예: 32자리 hex)으로 바꾸고, `DATABASE_URL`의 비밀번호도 동일하게 바꿉니다. 최초 관리자용 `BOOTSTRAP_EMAIL`, `BOOTSTRAP_NAME`, `BOOTSTRAP_PASSWORD`도 설정합니다. 비밀번호는 12~128자입니다.
+`.env`의 `POSTGRES_PASSWORD`를 URL에 사용할 수 있는 충분히 긴 임의 값(예: 32자리 hex)으로 바꾸고, `DATABASE_URL`의 비밀번호도 동일하게 바꿉니다. 최초 관리자용 `BOOTSTRAP_EMAIL`, `BOOTSTRAP_NAME`, `BOOTSTRAP_PASSWORD`도 설정합니다. 비밀번호는 6~128자입니다.
 
 ```sh
 docker compose up -d postgres ollama
