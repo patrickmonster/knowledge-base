@@ -673,7 +673,12 @@ async function todosDonePage(){
       const toggle=el('button',undefined,'todo-list-toggle');toggle.type='button';
       const open=!folded.has(key);toggle.setAttribute('aria-expanded',String(open));
       toggle.append(el('span',open?'▾':'▸','todo-caret'),todoStatusIcon('completed'),el('span',todoMonthLabel(key),'todo-list-label'),el('span',String(rows.length),'todo-count'));
-      toggle.addEventListener('click',()=>{folded.has(key)?folded.delete(key):folded.add(key);draw();});
+      toggle.addEventListener('click',()=>{
+        const focused=document.activeElement===toggle;
+        const index=[...groups.keys()].indexOf(key);
+        folded.has(key)?folded.delete(key):folded.add(key);draw();
+        if(focused)list.querySelectorAll('.todo-list-toggle')[index]?.focus({preventScroll:true});
+      });
       head.append(toggle);group.append(head);
       if(open){
         const ul=el('ul',undefined,'todo-list-rows');
