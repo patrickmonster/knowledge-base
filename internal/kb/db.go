@@ -46,6 +46,9 @@ type Store struct {
 	// HNSWReview holds the server default HNSW review thresholds; zero fields
 	// use DefaultHNSWThresholds. Projects may override them.
 	HNSWReview HNSWThresholds
+	// Events fans to-do change notices out to live boards (RunTodoEvents
+	// feeds it); NewApp creates it when nil.
+	Events *TodoEvents
 }
 type Querier interface {
 	ExecContext(context.Context, string, ...any) (sql.Result, error)
@@ -58,7 +61,8 @@ func Open(ctx context.Context, dsn string) (*Store, error) {
 	if err != nil {
 		return nil, err
 	}
-	db.SetMaxOpenConns(12)
+	// 12 for requests and workers, plus one held by the to-do event listener.
+	db.SetMaxOpenConns(13)
 	db.SetMaxIdleConns(4)
 	db.SetConnMaxLifetime(30 * time.Minute)
 	if err = db.PingContext(ctx); err != nil {
@@ -69,7 +73,7 @@ func Open(ctx context.Context, dsn string) (*Store, error) {
 }
 
 // migrationScripts are applied in order; version N is migrationScripts[N-1].
-var migrationScripts = []string{migrations.Initial, migrations.Auth, migrations.Embeddings, migrations.PermanentKeys, migrations.TaskWorkflow, migrations.Attachments, migrations.AttachmentUploadTokens, migrations.NormalizeTags, migrations.DocumentLinks, migrations.Issues, migrations.TeamRollout, migrations.KnowledgeQuality, migrations.ProjectRules, migrations.RuleEnabled, migrations.SearchMisses, migrations.MFA, migrations.AttachmentChunks, migrations.AttachmentText, migrations.IssueSources, migrations.TaskPullRequests, migrations.GitHubWebhooks, migrations.SearchTimings, migrations.IssueAttachments, migrations.IssueAttachmentParts, migrations.Todos, migrations.TodoTaskLink, migrations.IssueTodoLink, migrations.WebhookPlainSecret, migrations.ProjectRepositories, migrations.SearchThresholds, migrations.TodoImport, migrations.TaskScope, migrations.DocumentNotifications, migrations.RecheckDigestRuns, migrations.Discord, migrations.RetentionSettings, migrations.TodoInReview, migrations.DiscordDropGuildIDs, migrations.DiscordIssueChannels, migrations.BackfillUsedImplements, migrations.IssueChunks, migrations.ProjectUpstreams, migrations.TodoRelations, migrations.TaskPrompts, migrations.SearchSettings, migrations.TodoPendingRelease, migrations.DocumentTrigram, migrations.TodoResolution, migrations.WebhookPullRequests, migrations.ScannerSettings, migrations.Wiki, migrations.DocumentArea}
+var migrationScripts = []string{migrations.Initial, migrations.Auth, migrations.Embeddings, migrations.PermanentKeys, migrations.TaskWorkflow, migrations.Attachments, migrations.AttachmentUploadTokens, migrations.NormalizeTags, migrations.DocumentLinks, migrations.Issues, migrations.TeamRollout, migrations.KnowledgeQuality, migrations.ProjectRules, migrations.RuleEnabled, migrations.SearchMisses, migrations.MFA, migrations.AttachmentChunks, migrations.AttachmentText, migrations.IssueSources, migrations.TaskPullRequests, migrations.GitHubWebhooks, migrations.SearchTimings, migrations.IssueAttachments, migrations.IssueAttachmentParts, migrations.Todos, migrations.TodoTaskLink, migrations.IssueTodoLink, migrations.WebhookPlainSecret, migrations.ProjectRepositories, migrations.SearchThresholds, migrations.TodoImport, migrations.TaskScope, migrations.DocumentNotifications, migrations.RecheckDigestRuns, migrations.Discord, migrations.RetentionSettings, migrations.TodoInReview, migrations.DiscordDropGuildIDs, migrations.DiscordIssueChannels, migrations.BackfillUsedImplements, migrations.IssueChunks, migrations.ProjectUpstreams, migrations.TodoRelations, migrations.TaskPrompts, migrations.SearchSettings, migrations.TodoPendingRelease, migrations.DocumentTrigram, migrations.TodoResolution, migrations.WebhookPullRequests, migrations.ScannerSettings, migrations.Wiki, migrations.DocumentArea, migrations.TodoEvents}
 
 func (s *Store) Migrate(ctx context.Context) error {
 	return transaction(ctx, s.DB, func(tx *sql.Tx) error {

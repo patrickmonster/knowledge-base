@@ -157,3 +157,6 @@ var Wiki string
 
 //go:embed 052_document_area.sql
 var DocumentArea string
+
+//go:embed 053_todo_events.sql
+var TodoEvents string
