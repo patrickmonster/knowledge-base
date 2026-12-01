@@ -582,3 +582,47 @@ test('a wiki section edit reports a revision conflict and offers a reload',async
   assert.match(c.notices.join(' '),/다른 사람이 먼저 이 글을 고쳤습니다/);
   assert.ok(form.isConnected&&form.querySelector('.wiki-reload'),'the editor stays open with a reload button');
 });
+
+test('the to-do page reloads when the live stream reports a change',async t=>{
+  const c=await open(t,'full');
+  // jsdom has no EventSource; a fake one lets the test send server events.
+  const streams=[];
+  c.window.EventSource=class{
+    static CLOSED=2;
+    constructor(url){this.url=url;this.readyState=1;this.listeners={};this.closed=false;streams.push(this);}
+    addEventListener(name,fn){(this.listeners[name]||=[]).push(fn);}
+    emit(name){for(const fn of this.listeners[name]||[])fn({data:'{}'});}
+    close(){this.closed=true;this.readyState=2;}
+  };
+  const wait=ms=>new Promise(r=>setTimeout(r,ms));
+  const loads=()=>c.requests.filter(r=>r.path==='/api/tools/list_todos').length;
+  await show(c,'todos');
+  assert.strictEqual(streams.length,1,'one stream for the board');
+  assert.strictEqual(streams[0].url,`/api/projects/${PROJECT.id}/todos/events`);
+  const live=c.document.querySelector('#page .todo-live');
+  streams[0].emit('ready');
+  assert.strictEqual(live.dataset.state,'live');assert.strictEqual(live.hidden,false);
+  let before=loads();
+  await wait(400);await c.settle();
+  assert.strictEqual(loads(),before,'the first ready does not reload a board just loaded');
+  // Several notices in a row make one reload.
+  streams[0].emit('change');streams[0].emit('change');streams[0].emit('change');
+  await wait(400);await c.settle();
+  assert.strictEqual(loads(),before+1,'one reload for a burst of changes');
+  // A reconnection reloads what was missed.
+  before=loads();
+  streams[0].emit('ready');
+  await wait(400);await c.settle();
+  assert.strictEqual(loads(),before+1,'ready after a drop reloads');
+  check(c,'todos › live');
+  // denied stops listening.
+  streams[0].emit('denied');
+  assert.ok(streams[0].closed,'denied closes the stream');
+  assert.strictEqual(live.dataset.state,'off');
+  // Leaving the page closes the stream of the next board.
+  await show(c,'todosDone');
+  assert.strictEqual(streams.length,2,'the completed page listens too');
+  await show(c,'search');
+  await wait(2200);
+  assert.ok(streams[1].closed,'leaving the page closes its stream');
+});

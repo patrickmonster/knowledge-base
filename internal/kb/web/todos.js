@@ -75,6 +75,57 @@ function todoShortDate(v){
   return isNaN(d)?'':`${d.getMonth()+1}월 ${d.getDate()}일`;
 }
 
+// 실시간: the page listens to GET /api/projects/{id}/todos/events (Server-Sent
+// Events). The server sends a bare 'change' notice whenever anything the
+// board shows changes — from this or another browser, an MCP key, a GitHub
+// webhook — and the page reloads with list_todos. Reloads wait while a card
+// is being dragged or the tab is hidden, and several notices in a row make
+// one reload. 'ready' arrives on every (re)connection; after a drop it
+// reloads what was missed. 'denied' (signed out, removed from the project)
+// stops listening. The stream closes when the page leaves the screen.
+function todoLive(project,root,reload,badge,busy=()=>false){
+  if(typeof EventSource!=='function'){badge.hidden=true;return;}
+  let source=null,timer=0,pending=false,stopped=false,connected=false;
+  const show=(state,text,title)=>{badge.hidden=false;badge.dataset.state=state;badge.textContent=text;badge.title=title;};
+  function run(){
+    timer=0;
+    if(stopped)return;
+    if(document.hidden){pending=true;return;}
+    if(busy()){timer=setTimeout(run,1000);return;}
+    pending=false;
+    Promise.resolve().then(reload).catch(()=>{});
+  }
+  const schedule=()=>{if(!timer&&!stopped)timer=setTimeout(run,250);};
+  const visible=()=>{if(!root.isConnected){stop();return;}if(!document.hidden&&pending)schedule();};
+  function connect(){
+    if(stopped)return;
+    source=new EventSource(`/api/projects/${encodeURIComponent(project.id)}/todos/events`);
+    source.addEventListener('ready',()=>{
+      show('live','실시간','다른 사람이나 AI가 바꾼 할 일이 바로 반영됩니다.');
+      if(connected)schedule();
+      connected=true;
+    });
+    source.addEventListener('change',schedule);
+    source.addEventListener('denied',()=>{show('off','실시간 꺼짐','이 프로젝트의 실시간 갱신 권한이 없습니다. 페이지를 새로 고쳐 주세요.');stop();});
+    source.onerror=()=>{
+      if(stopped)return;
+      if(source.readyState===EventSource.CLOSED){
+        // Refused (e.g. too many tabs) or the server is down: try again later.
+        source=null;show('off','실시간 끊김','실시간 연결이 끊겼습니다. 잠시 뒤 다시 연결합니다.');
+        setTimeout(connect,15000);
+      }else show('wait','다시 연결 중…','실시간 연결이 끊겨 다시 연결하는 중입니다.');
+    };
+  }
+  const watch=setInterval(()=>{if(!root.isConnected)stop();},2000);
+  function stop(){
+    stopped=true;clearInterval(watch);clearTimeout(timer);
+    document.removeEventListener('visibilitychange',visible);
+    if(source){source.close();source=null;}
+  }
+  document.addEventListener('visibilitychange',visible);
+  connect();
+}
+
 async function todosPage(){
   const root=el('div',undefined,'todo-page');
   const project=projectList.find(p=>p.id===currentProjectID);
@@ -102,7 +153,8 @@ async function todosPage(){
     b.addEventListener('click',()=>{if(view===v)return;view=v;saveTodoView(v);draw();});
     viewSwitch.append(b);
   }
-  filters.append(viewSwitch,category,search,mineLabel,staleLabel,hideWrap,summary);
+  const live=el('span','','todo-live');live.hidden=true;live.setAttribute('role','status');
+  filters.append(viewSwitch,category,search,mineLabel,staleLabel,hideWrap,summary,live);
   bar.append(filters);
   const barActions=el('div',undefined,'todo-bar-actions');
   const doneLink=btn('완료된 할 일',()=>render('todosDone'),'secondary todo-done-link');
@@ -519,6 +571,7 @@ async function todosPage(){
   mine.addEventListener('change',draw);
   staleOnly.addEventListener('change',draw);
   await refresh();
+  todoLive(project,root,refresh,live,()=>!!touchDrag||board.classList.contains('drag-active'));
   return root;
 }
 
@@ -554,7 +607,8 @@ async function todosDonePage(){
     await refresh();
   },'secondary todo-bulk-release');
   bulk.hidden=true;
-  filters.append(category,resolution,search,mineLabel,mismatchLabel,summary);
+  const live=el('span','','todo-live');live.hidden=true;live.setAttribute('role','status');
+  filters.append(category,resolution,search,mineLabel,mismatchLabel,summary,live);
   const right=el('div',undefined,'todo-bar-actions');
   if(canWrite)right.append(bulk);
   right.append(btn('← 할 일 보드',()=>render('todos'),'secondary'));
@@ -624,6 +678,7 @@ async function todosDonePage(){
   mismatchOnly.addEventListener('change',draw);
   resolution.addEventListener('change',draw);
   await refresh();
+  todoLive(project,root,refresh,live,()=>bulk.disabled);
   return root;
 }
 

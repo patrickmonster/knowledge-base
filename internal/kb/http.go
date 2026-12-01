@@ -43,6 +43,9 @@ func NewApp(s *Store, c Config) (*App, error) {
 	}
 	c.PublicURL = strings.TrimSuffix(c.PublicURL, "/")
 	s.PublicURL = c.PublicURL
+	if s.Events == nil {
+		s.Events = NewTodoEvents()
+	}
 	return &App{Store: s, Tools: NewTools(s), Config: c, secure: u.Scheme == "https"}, nil
 }
 func (a *App) Handler() http.Handler {
@@ -55,6 +58,7 @@ func (a *App) Handler() http.Handler {
 	mux.HandleFunc("GET /api/projects/{id}/export", a.projectExport)
 	mux.HandleFunc("POST /api/projects/{id}/import", a.projectImport)
 	mux.HandleFunc("GET /api/projects/{id}/agents.md", a.agentsDownload)
+	mux.HandleFunc("GET /api/projects/{id}/todos/events", a.todoEvents)
 	mux.HandleFunc("POST /api/github/webhooks/{id}", a.githubWebhook)
 	mux.HandleFunc("POST /api/discord/interactions", a.discordInteractions)
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) {
@@ -418,6 +422,11 @@ func (a *App) Handler() http.Handler {
 			}
 		}
 		r.Body = http.MaxBytesReader(w, r.Body, limit)
+		if r.Method == "GET" && strings.HasPrefix(r.URL.Path, "/api/projects/") && strings.HasSuffix(r.URL.Path, "/todos/events") {
+			// A live board stream stays open; todoEvents bounds its own life.
+			mux.ServeHTTP(w, r)
+			return
+		}
 		ctx, cancel := context.WithTimeout(r.Context(), timeout)
 		defer cancel()
 		mux.ServeHTTP(w, r.WithContext(ctx))
@@ -556,7 +565,7 @@ func (a *App) fail(w http.ResponseWriter, err error) {
 	case "RATE_LIMITED":
 		status = 429
 		w.Header().Set("Retry-After", "900")
-	case "STORAGE_UNAVAILABLE", "SCAN_UNAVAILABLE", "MFA_UNAVAILABLE", "WEBHOOK_UNAVAILABLE", "DISCORD_UNAVAILABLE":
+	case "STORAGE_UNAVAILABLE", "SERVER_UNAVAILABLE", "SCAN_UNAVAILABLE", "MFA_UNAVAILABLE", "WEBHOOK_UNAVAILABLE", "DISCORD_UNAVAILABLE":
 		status = 503
 	case "QUOTA_EXCEEDED":
 		status = 413

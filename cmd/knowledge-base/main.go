@@ -168,7 +168,16 @@ func run() error {
 			go func() { defer close(workerDone); store.RunNotificationWorker(workerCtx) }()
 			defer func() { stopWorker(); <-workerDone }()
 		}
+		{
+			// Live to-do boards: LISTEN for change notices from the database.
+			workerCtx, stopWorker := context.WithCancel(ctx)
+			workerDone := make(chan struct{})
+			go func() { defer close(workerDone); store.RunTodoEvents(workerCtx) }()
+			defer func() { stopWorker(); <-workerDone }()
+		}
 		server := &http.Server{Addr: ":" + port, Handler: app.Handler(), ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 120 * time.Second, WriteTimeout: 130 * time.Second, IdleTimeout: 60 * time.Second, MaxHeaderBytes: 32 << 10}
+		// Open board streams end at shutdown instead of holding it up.
+		server.RegisterOnShutdown(store.Events.Close)
 		go func() {
 			ticker := time.NewTicker(time.Hour)
 			defer ticker.Stop()
