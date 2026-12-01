@@ -201,8 +201,8 @@ test('completed to-dos live on their own page; only in-progress, in-review and p
   assert.deepStrictEqual(ticked,['todo-1','todo-11','todo-5','todo-6','todo-7']);
   assert.match(c.document.querySelector('.todo-done-link').textContent,/완료된 할 일 4건/);
   await show(c,'todosDone');
-  const titles=[...c.document.querySelectorAll('.todo-done-title')].map(n=>n.textContent).sort();
-  assert.deepStrictEqual(titles,['폐기 할 일 todo-10','할 일 todo-3','할 일 todo-8','할 일 todo-9']);
+  const titles=[...c.document.querySelectorAll('#page .todo-list-text')].map(n=>n.textContent).sort();
+  assert.deepStrictEqual(titles,['할 일 todo-10','할 일 todo-3','할 일 todo-8','할 일 todo-9']);
   check(c,'todosDone');
 });
 
@@ -276,7 +276,7 @@ test('a completed to-do with an unmerged pull request is flagged on the board an
   assert.ok(link.classList.contains('todo-done-mismatch'));
   assert.strictEqual(c.document.querySelector('.todo-card .pr-mismatch'),null,'cards still on the board are not flagged');
   await show(c,'todosDone');
-  const row=title=>[...c.document.querySelectorAll('#page tr')].find(r=>r.querySelector('.todo-done-title')?.textContent===title);
+  const row=title=>[...c.document.querySelectorAll('#page .todo-list-row')].find(r=>r.querySelector('.todo-list-text')?.textContent===title);
   const warn=row('할 일 todo-8').querySelector('.pr-mismatch');
   assert.strictEqual(warn.textContent,'⚠ 미병합 PR 1');
   assert.match(warn.title,/#13 PR 열림/);
@@ -286,25 +286,26 @@ test('a completed to-do with an unmerged pull request is flagged on the board an
   assert.strictEqual(filter.hidden,false);
   assert.match(filter.textContent,/미병합 PR 있는 것만 \(2\)/);
   const box=filter.querySelector('input');box.checked=true;box.dispatchEvent(new c.window.Event('change'));await c.settle();
-  assert.deepStrictEqual([...c.document.querySelectorAll('.todo-done-title')].map(n=>n.textContent).sort(),['할 일 todo-8','할 일 todo-9']);
+  assert.deepStrictEqual([...c.document.querySelectorAll('#page .todo-list-text')].map(n=>n.textContent).sort(),['할 일 todo-8','할 일 todo-9']);
   check(c,'todosDone › unmerged PR');
 });
 
 test('completed to-dos go back to 반영 대기 while a PR may land, or are dropped when every PR closed',async t=>{
   const c=await open(t,'full');
   await show(c,'todosDone');
-  const row=title=>[...c.document.querySelectorAll('#page tr')].find(r=>r.querySelector('.todo-done-title')?.textContent===title);
+  const row=title=>[...c.document.querySelectorAll('#page .todo-list-row')].find(r=>r.querySelector('.todo-list-text')?.textContent===title);
   const labels=r=>[...r.querySelectorAll('.todo-done-actions button')].map(b=>b.textContent);
   assert.deepStrictEqual(labels(row('할 일 todo-8')),['반영 대기로 되돌리기','진행 중으로'],'an open PR waits for the merge');
   assert.deepStrictEqual(labels(row('할 일 todo-9')),['폐기로 표시','진행 중으로'],'every PR closed: drop it');
   assert.deepStrictEqual(labels(row('할 일 todo-3')),['진행 중으로 되돌리기']);
-  const dropped=row('폐기 할 일 todo-10');
+  const dropped=row('할 일 todo-10');
+  assert.ok(dropped.classList.contains('dropped'),'a dropped row is struck through like on the board');
   assert.strictEqual(dropped.querySelector('.pr-mismatch'),null,'a dropped to-do is not flagged');
   assert.match(dropped.querySelector('.todo-resolution-dropped').title,/범위 제외/);
   // Only dropped ones.
   const which=c.document.querySelector('select[aria-label="종료 사유"]');
   which.value='dropped';which.dispatchEvent(new c.window.Event('change'));await c.settle();
-  assert.deepStrictEqual([...c.document.querySelectorAll('.todo-done-title')].map(n=>n.textContent),['폐기 할 일 todo-10']);
+  assert.deepStrictEqual([...c.document.querySelectorAll('#page .todo-list-text')].map(n=>n.textContent),['할 일 todo-10']);
   which.value='';which.dispatchEvent(new c.window.Event('change'));await c.settle();
   // Back to 반영 대기, one at a time and all at once.
   row('할 일 todo-8').querySelector('.todo-done-actions button').click();await c.settle();
@@ -625,4 +626,29 @@ test('the to-do page reloads when the live stream reports a change',async t=>{
   await show(c,'search');
   await wait(2200);
   assert.ok(streams[1].closed,'leaving the page closes its stream');
+});
+
+test('the completed page lists to-dos like the board list, grouped by month',async t=>{
+  const c=await open(t,'full');
+  await show(c,'todosDone');
+  assert.strictEqual(c.document.querySelector('#page table'),null,'no table any more');
+  const groups=[...c.document.querySelectorAll('#page .todo-list-group')];
+  assert.strictEqual(groups.length,1,'every fixture was completed in the same month');
+  assert.match(groups[0].querySelector('.todo-list-label').textContent,/^\d{4}년 \d{1,2}월$/);
+  assert.strictEqual(groups[0].querySelector('.todo-count').textContent,'4');
+  const row=c.document.querySelector('#page .todo-list-row[data-id="todo-8"]');
+  for(const part of ['.todo-pri-icon','.todo-st-completed','.todo-list-title','.todo-list-chips','.todo-avatar','.todo-list-date'])assert.ok(row.querySelector(part),part);
+  assert.ok(row.querySelector('.todo-list-text').classList.contains('todo-done-mismatch'),'unmerged PR marks the title');
+  assert.strictEqual(row.draggable,false,'completed rows do not drag');
+  // A revert button acts alone; the row itself opens the dialog.
+  row.querySelector('.todo-done-actions button').click();await c.settle();
+  assert.strictEqual(c.document.querySelector('dialog[open]'),null,'the button does not open the dialog');
+  c.document.querySelector('#page .todo-list-row[data-id="todo-3"] .todo-list-title').click();await c.settle();
+  assert.ok(c.document.querySelector('dialog[open]'),'the row opens the dialog');
+  c.document.querySelector('dialog[open]').close();
+  // Folding the month hides its rows.
+  groups[0].querySelector('.todo-list-toggle').click();await c.settle();
+  assert.strictEqual(c.document.querySelectorAll('#page .todo-list-row').length,0);
+  assert.strictEqual(c.document.querySelector('#page .todo-list-toggle').getAttribute('aria-expanded'),'false');
+  check(c,'todosDone › list');
 });

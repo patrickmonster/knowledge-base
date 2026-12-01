@@ -69,6 +69,16 @@ function todoPriorityIcon(p){
   for(let n=0;n<3;n++)i.append(el('span'));
   return i;
 }
+// 완료된 할 일 groups: "YYYY-MM" of a timestamp in local time ('' when unknown).
+function todoMonthKey(v){
+  const d=v?new Date(v):null;
+  return d&&!isNaN(d)?`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}`:'';
+}
+function todoMonthLabel(key){
+  if(!key)return '완료일 없음';
+  const [y,m]=key.split('-');
+  return `${y}년 ${Number(m)}월`;
+}
 function todoShortDate(v){
   if(!v)return '';
   const d=new Date(/^\d{4}-\d{2}-\d{2}$/.test(v)?v+'T00:00:00':v);
@@ -124,6 +134,41 @@ function todoLive(project,root,reload,badge,busy=()=>false){
   }
   document.addEventListener('visibilitychange',visible);
   connect();
+}
+
+// One row of the to-do list (목록 보기), shared by the board's list and the
+// completed page: priority and status icons, (parent ›) title, chips,
+// assignee initial and date. open runs on click or Enter; stale is the
+// list_stale_todos entry, if any.
+function todoListRow(t,{open,stale}={}){
+  const r=el('li',undefined,'todo-list-row'+(t.resolution==='dropped'?' dropped':''));r.tabIndex=0;r.dataset.id=t.id;
+  r.setAttribute('aria-label',`${t.title}, ${todoStatusLabel[t.status]}${t.resolution==='dropped'?' (폐기)':''}, 우선순위 ${todoPriorityLabel[t.priority]||t.priority}`);
+  const title=el('span',undefined,'todo-list-title');
+  if(t.parent_id)title.append(el('span',(t.parent_title||'상위 할 일')+' ›','todo-list-parent'));
+  title.append(el('span',t.title,'todo-list-text'));
+  const chips=el('span',undefined,'todo-list-chips');
+  if(t.category)chips.append(el('span',t.category,'todo-category'));
+  if(stale){const b=el('span',`${stale.idle_days}일 정체`,'todo-stale');b.title=`${stale.idle_days}일 동안 변경이 없었습니다.`;chips.append(b);}
+  if(t.resolution==='dropped'){const b=el('span','폐기','todo-resolution-dropped');b.title=t.resolution_note?'폐기 사유: '+t.resolution_note:'폐기(범위 제외·불필요)';chips.append(b);}
+  if(t.progress!=null&&t.status!=='completed')chips.append(el('span',t.progress+'%','todo-link-pill'));
+  for(const pills of [todoLinkPills(t),todoRelationPills(t)])if(pills)chips.append(...pills.children);
+  const who=el('span',t.assignee_name?[...t.assignee_name.trim()][0]||'?':'','todo-avatar'+(t.assignee_name?'':' none'));
+  who.title=t.assignee_name?'담당 '+t.assignee_name:'담당자 없음';
+  const date=el('span','','todo-list-date');
+  if(t.due_date&&t.status!=='completed'){
+    date.textContent='마감 '+todoShortDate(t.due_date);date.title='마감일 '+t.due_date;
+    if(t.due_date<todayISO())date.classList.add('overdue');
+  }else{
+    const at=t.status==='completed'?(t.completed_at||t.updated_at):t.updated_at;
+    date.textContent=todoShortDate(at);date.title=(t.status==='completed'?'완료 ':'수정 ')+(at||'');
+  }
+  r.dataset.priority=t.priority;
+  r.append(todoPriorityIcon(t.priority),todoStatusIcon(t.status),title,chips,who,date);
+  if(open){
+    r.addEventListener('click',open);
+    r.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target===r){e.preventDefault();open();}});
+  }
+  return r;
 }
 
 async function todosPage(){
@@ -340,32 +385,7 @@ async function todosPage(){
     if(!ctx.todos.length)board.append(el('p',canWrite?'아직 할 일이 없습니다. 오른쪽 위 “새 할 일” 버튼으로 추가하세요.':'아직 할 일이 없습니다.','empty'));
   }
   function todoRow(t){
-    const r=el('li',undefined,'todo-list-row'+(t.resolution==='dropped'?' dropped':''));r.tabIndex=0;r.dataset.id=t.id;
-    r.setAttribute('aria-label',`${t.title}, ${todoStatusLabel[t.status]}, 우선순위 ${todoPriorityLabel[t.priority]||t.priority}`);
-    const title=el('span',undefined,'todo-list-title');
-    if(t.parent_id)title.append(el('span',(t.parent_title||'상위 할 일')+' ›','todo-list-parent'));
-    title.append(el('span',t.title,'todo-list-text'));
-    const chips=el('span',undefined,'todo-list-chips');
-    if(t.category)chips.append(el('span',t.category,'todo-category'));
-    const idle=ctx.stale.get(t.id);
-    if(idle){const b=el('span',`${idle.idle_days}일 정체`,'todo-stale');b.title=`${idle.idle_days}일 동안 변경이 없었습니다.`;chips.append(b);}
-    if(t.resolution==='dropped')chips.append(el('span','폐기','todo-link-pill'));
-    if(t.progress!=null&&t.status!=='completed')chips.append(el('span',t.progress+'%','todo-link-pill'));
-    for(const pills of [todoLinkPills(t),todoRelationPills(t)])if(pills)chips.append(...pills.children);
-    const who=el('span',t.assignee_name?[...t.assignee_name.trim()][0]||'?':'','todo-avatar'+(t.assignee_name?'':' none'));
-    who.title=t.assignee_name?'담당 '+t.assignee_name:'담당자 없음';
-    const date=el('span','','todo-list-date');
-    if(t.due_date&&t.status!=='completed'){
-      date.textContent='마감 '+todoShortDate(t.due_date);date.title='마감일 '+t.due_date;
-      if(t.due_date<todayISO())date.classList.add('overdue');
-    }else{
-      const at=t.status==='completed'?(t.completed_at||t.updated_at):t.updated_at;
-      date.textContent=todoShortDate(at);date.title=(t.status==='completed'?'완료 ':'수정 ')+(at||'');
-    }
-    r.dataset.priority=t.priority;
-    r.append(todoPriorityIcon(t.priority),todoStatusIcon(t.status),title,chips,who,date);
-    r.addEventListener('click',()=>todoDialog(root,project,ctx,t));
-    r.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target===r){e.preventDefault();todoDialog(root,project,ctx,t);}});
+    const r=todoListRow(t,{open:()=>todoDialog(root,project,ctx,t),stale:ctx.stale.get(t.id)});
     if(canWrite&&t.status!=='completed')draggable(r,t);
     return r;
   }
@@ -616,6 +636,7 @@ async function todosDonePage(){
   const list=el('div',undefined,'todo-done-list');
   root.append(bar,list);
   const ctx={todos:[],members:[],reload:refresh};
+  const folded=new Set();
   let generation=0;
   async function refresh(){
     const ticket=++generation;
@@ -641,36 +662,51 @@ async function todosDonePage(){
     const items=ctx.todos.filter(t=>(!category.value||t.category===category.value)&&(!mine.checked||t.assignee_id===me.id)&&(!mismatchOnly.checked||todoUnmergedPRs(t).length)&&(!resolution.value||(resolution.value==='dropped')===(t.resolution==='dropped'))&&todoMatches(t,words));
     summary.textContent=`${items.length}건`+(ctx.todos.length>=500?' · 최근 500건까지 표시':'');
     if(!items.length){list.replaceChildren(el('p',ctx.todos.length?'조건에 맞는 완료된 할 일이 없습니다.':'아직 완료된 할 일이 없습니다. 보드에서 진행 중·검토대기 카드의 “완료”를 체크하면 여기로 옵니다.','empty'));return;}
-    const rows=items.map(t=>{
-      const title=el('button',t.title,'todo-done-title');title.type='button';
-      title.addEventListener('click',()=>todoDialog(root,project,ctx,t));
-      const links=todoLinkPills(t)||'—';
-      const actions=el('div',undefined,'todo-done-actions');
-      const move=(status,label)=>async()=>{
-        try{
-          await tool('move_todo',{project_id:project.id,todo_id:t.id,status,priority:t.priority});
-          notify(`“${t.title}”을(를) ${label}(으)로 되돌렸습니다.`);await refresh();
-        }catch(err){notify(err.message,true);}
-      };
-      if(canWrite){
-        // Open or unchecked PR: the work is done and waits for the merge (반영 대기).
-        // Every PR closed unmerged: most likely dropped from scope (폐기).
-        if(todoAwaitingPRs(t).length){
-          actions.append(btn('반영 대기로 되돌리기',move('pending_release','반영 대기'),'primary'),btn('진행 중으로',move('in_progress','진행 중'),'secondary'));
-        }else if(todoUnmergedPRs(t).length){
-          actions.append(btn('폐기로 표시',async()=>{if(await dropTodo(project,t))await refresh();},'primary'),btn('진행 중으로',move('in_progress','진행 중'),'secondary'));
-        }else actions.append(btn('진행 중으로 되돌리기',move('in_progress','진행 중'),'secondary'));
+    // Like the board's list: one folding group per month of completion,
+    // newest first (ctx.todos is already sorted by completion).
+    const groups=new Map();
+    for(const t of items){const k=todoMonthKey(when(t));if(!groups.has(k))groups.set(k,[]);groups.get(k).push(t);}
+    const out=el('div',undefined,'todo-list');
+    for(const [key,rows] of groups){
+      const group=el('section',undefined,'todo-list-group');
+      const head=el('div',undefined,'todo-list-head');
+      const toggle=el('button',undefined,'todo-list-toggle');toggle.type='button';
+      const open=!folded.has(key);toggle.setAttribute('aria-expanded',String(open));
+      toggle.append(el('span',open?'▾':'▸','todo-caret'),todoStatusIcon('completed'),el('span',todoMonthLabel(key),'todo-list-label'),el('span',String(rows.length),'todo-count'));
+      toggle.addEventListener('click',()=>{folded.has(key)?folded.delete(key):folded.add(key);draw();});
+      head.append(toggle);group.append(head);
+      if(open){
+        const ul=el('ul',undefined,'todo-list-rows');
+        for(const t of rows)ul.append(doneRow(t));
+        group.append(ul);
       }
-      if(t.resolution==='dropped'){
-        const tag=el('span','폐기','todo-resolution-dropped');
-        if(t.resolution_note)tag.title='폐기 사유: '+t.resolution_note;
-        title.prepend(tag,document.createTextNode(' '));
-      }
-      const done=when(t);
-      if(todoUnmergedPRs(t).length)title.classList.add('todo-done-mismatch');
-      return [done?new Date(done).toLocaleDateString():'—',title,el('span',todoPriorityLabel[t.priority]||t.priority,'todo-priority todo-p-'+t.priority),t.category||'—',t.assignee_name||'—',links,actions];
-    });
-    list.replaceChildren(table(['완료일','제목','우선순위','분류','담당자','연결',''],rows));
+      out.append(group);
+    }
+    list.replaceChildren(out);
+  }
+  function doneRow(t){
+    const r=todoListRow(t,{open:()=>todoDialog(root,project,ctx,t)});
+    if(todoUnmergedPRs(t).length)r.querySelector('.todo-list-text').classList.add('todo-done-mismatch');
+    if(!canWrite)return r;
+    const actions=el('span',undefined,'todo-done-actions');
+    const move=(status,label)=>async()=>{
+      try{
+        await tool('move_todo',{project_id:project.id,todo_id:t.id,status,priority:t.priority});
+        notify(`“${t.title}”을(를) ${label}(으)로 되돌렸습니다.`);await refresh();
+      }catch(err){notify(err.message,true);}
+    };
+    // Open or unchecked PR: the work is done and waits for the merge (반영 대기).
+    // Every PR closed unmerged: most likely dropped from scope (폐기).
+    if(todoAwaitingPRs(t).length){
+      actions.append(btn('반영 대기로 되돌리기',move('pending_release','반영 대기'),'primary small'),btn('진행 중으로',move('in_progress','진행 중'),'secondary small'));
+    }else if(todoUnmergedPRs(t).length){
+      actions.append(btn('폐기로 표시',async()=>{if(await dropTodo(project,t))await refresh();},'primary small'),btn('진행 중으로',move('in_progress','진행 중'),'secondary small'));
+    }else actions.append(btn('진행 중으로 되돌리기',move('in_progress','진행 중'),'secondary small'));
+    // The buttons act on their own; the row behind them opens the dialog.
+    actions.addEventListener('click',e=>e.stopPropagation());
+    actions.addEventListener('keydown',e=>e.stopPropagation());
+    r.append(actions);
+    return r;
   }
   function when(t){return t.completed_at||t.updated_at||'';}
   category.addEventListener('change',draw);
