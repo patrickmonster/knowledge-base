@@ -331,6 +331,7 @@ async function todosPage(){
     for(const b of viewSwitch.children){const on=b.dataset.view===view;b.classList.toggle('active',on);b.setAttribute('aria-pressed',String(on));}
     board.classList.toggle('todo-board-list',view==='list');
     if(view==='list'){drawList(items,onBoard);return;}
+    const searching=todoWords(search.value).length>0;
     const inner=el('div',undefined,'todo-board-inner');
     inner.style.setProperty('--todo-cols',String(statuses.length));
     const head=el('div',undefined,'todo-row todo-columns');
@@ -355,7 +356,12 @@ async function todosPage(){
           const cell=el('div',undefined,'todo-cell todo-c-'+s);
           cell.dataset.status=s;cell.dataset.priority=pr;
           cell.setAttribute('aria-label',`${plabel} · ${slabel}`);
-          for(const t of inLane.filter(t=>t.status===s))cell.append(todoCard(t));
+          // Sub-items in the same cell follow their parent card, as in the
+          // list; folds are shared with the list and ignored while searching.
+          for(const n of todoNest(inLane.filter(t=>t.status===s))){
+            if(n.nested&&!searching&&subCollapsed.has(n.parent))continue;
+            cell.append(todoCard(n.t,{...n,searching}));
+          }
           if(canWrite){
             const add=el('button','+ 새로 만들기','todo-add');add.type='button';
             add.addEventListener('click',()=>todoDialog(root,project,ctx,{status:s,priority:pr}));
@@ -435,10 +441,23 @@ async function todosPage(){
     if(canWrite&&t.status!=='completed')draggable(r,t);
     return r;
   }
-  function todoCard(t){
-    const c=el('article',undefined,'todo-card');c.tabIndex=0;c.dataset.id=t.id;
+  // n is the cell's todoNest entry: a nested card sits indented under its
+  // parent (no "↳ parent" line), a parent card gets the sub-item fold button.
+  function todoCard(t,n={}){
+    const c=el('article',undefined,'todo-card'+(n.nested?' todo-card-sub':'')+(n.more?' todo-sub-more':''));c.tabIndex=0;c.dataset.id=t.id;
     c.setAttribute('aria-label',`${t.title}, ${todoStatusLabel[t.status]}`);
-    if(t.parent_id)c.append(el('p','↳ '+(t.parent_title||'상위 할 일'),'todo-parent'));
+    const kids=(n.kids||[]).length;
+    if(kids){
+      const expanded=n.searching||!subCollapsed.has(t.id);
+      const fold=el('button',`${expanded?'▾':'▸'} 하위 ${kids}`,'todo-card-fold');fold.type='button';
+      fold.setAttribute('aria-expanded',String(expanded));
+      fold.title=n.searching?`검색 중에는 일치한 하위 항목 ${kids}개를 모두 보여 줍니다`:`하위 항목 ${kids}개 ${expanded?'접기':'펼치기'}`;fold.setAttribute('aria-label',fold.title);
+      fold.disabled=!!n.searching;
+      fold.addEventListener('click',e=>{e.stopPropagation();expanded?subCollapsed.add(t.id):subCollapsed.delete(t.id);saveTodoSubCollapsed(subCollapsed);draw();});
+      fold.addEventListener('keydown',e=>e.stopPropagation());
+      c.append(fold);
+    }
+    if(t.parent_id&&!n.nested)c.append(el('p','↳ '+(t.parent_title||'상위 할 일'),'todo-parent'));
     c.append(el('h3',t.title));
     const tags=el('div',undefined,'todo-tags');
     tags.append(el('span',todoStatusLabel[t.status],'todo-status todo-s-'+t.status));
