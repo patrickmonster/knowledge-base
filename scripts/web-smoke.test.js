@@ -266,6 +266,30 @@ test('the list nests sub-items under their parent in the same group and folds th
   check(c,'nested sub-items');
 });
 
+test('a search shows matching sub-items under a folded parent and clearing it restores the fold',async t=>{
+  const c=await open(t,'full');
+  await show(c,'todos');
+  const group=()=>[...c.document.querySelectorAll('.todo-list-group')][0];
+  const rows=()=>[...group().querySelectorAll('.todo-list-row')].map(r=>r.dataset.id);
+  const type=async q=>{const box=c.document.querySelector('#page .todo-search');box.value=q;box.dispatchEvent(new c.window.Event('input',{bubbles:true}));await c.settle();};
+  press(c,group().querySelector('.todo-list-row[data-id="todo-1"] .todo-sub-toggle'));await c.settle();
+  assert.deepStrictEqual(rows(),['todo-1'],'folded');
+  // Parent and sub-item both match: the sub-item is shown under its parent.
+  await type('todo-1');
+  assert.deepStrictEqual(rows(),['todo-1','todo-12'],'a matching sub-item is shown while searching');
+  const fold=group().querySelector('.todo-list-row[data-id="todo-1"] .todo-sub-toggle');
+  assert.ok(fold.disabled,'the fold button is off while searching');
+  assert.strictEqual(fold.getAttribute('aria-expanded'),'true');
+  // Only the sub-item matches: it stands alone.
+  await type('todo-12');
+  assert.deepStrictEqual(rows(),['todo-12']);
+  // Clearing the search brings the saved fold back.
+  await type('');
+  assert.deepStrictEqual(rows(),['todo-1'],'the saved fold is back');
+  assert.deepStrictEqual(JSON.parse(c.window.localStorage.getItem('kb.todo.list.subcollapsed')),['todo-1'],'searching does not change the saved fold');
+  check(c,'search over folded sub-items');
+});
+
 test('a list row dropped on another status group moves the to-do there and keeps its priority',async t=>{
   const c=await open(t,'full');
   await show(c,'todos');

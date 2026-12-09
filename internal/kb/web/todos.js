@@ -164,8 +164,9 @@ function todoLive(project,root,reload,badge,busy=()=>false){
 // nested puts the row under its parent (tree line, no "parent ›" prefix;
 // more when another sub-item follows);
 // kids is the number of sub-items shown under it, with expanded and
-// onToggle for their fold button.
-function todoListRow(t,{open,stale,nested,more,kids=0,expanded=true,onToggle}={}){
+// onToggle for their fold button; searching turns that button off (every
+// matching sub-item is shown while a search is typed).
+function todoListRow(t,{open,stale,nested,more,kids=0,expanded=true,onToggle,searching}={}){
   const r=el('li',undefined,'todo-list-row'+(t.resolution==='dropped'?' dropped':'')+(nested?' todo-list-sub':'')+(more?' todo-sub-more':''));r.tabIndex=0;r.dataset.id=t.id;
   r.setAttribute('aria-label',`${t.title}, ${todoStatusLabel[t.status]}${t.resolution==='dropped'?' (폐기)':''}, 우선순위 ${todoPriorityLabel[t.priority]||t.priority}`);
   const title=el('span',undefined,'todo-list-title');
@@ -193,7 +194,8 @@ function todoListRow(t,{open,stale,nested,more,kids=0,expanded=true,onToggle}={}
   else if(kids&&onToggle){
     const fold=el('button',expanded?'▾':'▸','todo-sub-toggle');fold.type='button';
     fold.setAttribute('aria-expanded',String(expanded));
-    fold.title=`하위 항목 ${kids}개 ${expanded?'접기':'펼치기'}`;fold.setAttribute('aria-label',fold.title);
+    fold.title=searching?`검색 중에는 일치한 하위 항목 ${kids}개를 모두 보여 줍니다`:`하위 항목 ${kids}개 ${expanded?'접기':'펼치기'}`;fold.setAttribute('aria-label',fold.title);
+    fold.disabled=!!searching;
     fold.addEventListener('click',e=>{e.stopPropagation();onToggle();});
     fold.addEventListener('keydown',e=>e.stopPropagation());
     fold.addEventListener('mousedown',e=>e.stopPropagation());
@@ -402,9 +404,12 @@ async function todosPage(){
       if(open){
         const ul=el('ul',undefined,'todo-list-rows');
         const shown=s==='completed'?rows.slice(0,todoListDoneLimit):rows;
+        // A search shows every matching sub-item; the saved folds come back
+        // when it is cleared.
+        const searching=words.length>0;
         for(const n of todoNest(shown)){
-          if(n.nested&&subCollapsed.has(n.parent))continue;
-          ul.append(todoRow(n.t,n));
+          if(n.nested&&!searching&&subCollapsed.has(n.parent))continue;
+          ul.append(todoRow(n.t,{...n,searching}));
         }
         group.append(ul);
         if(shown.length<rows.length){
@@ -424,8 +429,8 @@ async function todosPage(){
     if(!ctx.todos.length)board.append(el('p',canWrite?'아직 할 일이 없습니다. 오른쪽 위 “새 할 일” 버튼으로 추가하세요.':'아직 할 일이 없습니다.','empty'));
   }
   function todoRow(t,n={}){
-    const kids=(n.kids||[]).length,expanded=!subCollapsed.has(t.id);
-    const r=todoListRow(t,{open:()=>todoDialog(root,project,ctx,t),stale:ctx.stale.get(t.id),nested:n.nested,more:n.more,kids,expanded,
+    const kids=(n.kids||[]).length,expanded=n.searching||!subCollapsed.has(t.id);
+    const r=todoListRow(t,{open:()=>todoDialog(root,project,ctx,t),stale:ctx.stale.get(t.id),nested:n.nested,more:n.more,kids,expanded,searching:n.searching,
       onToggle:()=>{expanded?subCollapsed.add(t.id):subCollapsed.delete(t.id);saveTodoSubCollapsed(subCollapsed);draw();}});
     if(canWrite&&t.status!=='completed')draggable(r,t);
     return r;
