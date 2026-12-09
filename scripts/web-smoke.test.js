@@ -148,7 +148,7 @@ test('to-do cards show sub-items and predecessors; the dialog saves only changed
   const c=await open(t,'full');
   await showBoard(c);
   const parent=c.document.querySelector('.todo-card[data-id="todo-1"]'),child=c.document.querySelector('.todo-card[data-id="todo-2"]');
-  assert.match(parent.textContent,/하위 0\/1/);
+  assert.match(parent.textContent,/하위 0\/2/);
   assert.match(child.querySelector('.todo-parent').textContent,/할 일 todo-1/);
   assert.match(child.textContent,/선행 대기 1/);
   press(c,child);await c.settle();
@@ -198,7 +198,7 @@ test('completed to-dos live on their own page; only in-progress, in-review and p
   assert.deepStrictEqual(heads,['시작 전','진행 중','검토대기','반영 대기','아이디어']);
   assert.strictEqual(c.document.querySelector('.todo-card[data-id="todo-3"]'),null,'completed card is not on the board');
   const ticked=[...c.document.querySelectorAll('.todo-card')].filter(n=>n.querySelector('.todo-done')).map(n=>n.dataset.id).sort();
-  assert.deepStrictEqual(ticked,['todo-1','todo-11','todo-5','todo-6','todo-7']);
+  assert.deepStrictEqual(ticked,['todo-1','todo-11','todo-12','todo-5','todo-6','todo-7']);
   assert.match(c.document.querySelector('.todo-done-link').textContent,/완료된 할 일 4건/);
   await show(c,'todosDone');
   const titles=[...c.document.querySelectorAll('#page .todo-list-text')].map(n=>n.textContent).sort();
@@ -237,6 +237,33 @@ test('the to-do page opens as a list grouped by status and remembers the board c
   await show(c,'todos');
   assert.strictEqual(switchBtn('board').getAttribute('aria-pressed'),'true','the board choice is remembered');
   check(c,'todo list view');
+});
+
+test('the list nests sub-items under their parent in the same group and folds them',async t=>{
+  const c=await open(t,'full');
+  await show(c,'todos');
+  const group=()=>[...c.document.querySelectorAll('.todo-list-group')][0];
+  const rows=()=>[...group().querySelectorAll('.todo-list-row')];
+  // todo-12 (low) is a sub-item of todo-1 (high), both in progress.
+  assert.deepStrictEqual(rows().map(r=>r.dataset.id),['todo-1','todo-12']);
+  const sub=rows()[1];
+  assert.ok(sub.classList.contains('todo-list-sub'),'the sub-item is nested');
+  assert.ok(sub.querySelector('.todo-tree'),'a tree line joins it to the parent');
+  assert.strictEqual(sub.querySelector('.todo-list-parent'),null,'no parent prefix when nested');
+  // A sub-item whose parent is in another group keeps the prefix.
+  const other=c.document.querySelector('.todo-list-row[data-id="todo-2"]');
+  assert.ok(!other.classList.contains('todo-list-sub'));
+  assert.match(other.querySelector('.todo-list-parent').textContent,/할 일 todo-1 ›/);
+  const fold=rows()[0].querySelector('.todo-sub-toggle');
+  assert.strictEqual(fold.getAttribute('aria-expanded'),'true');
+  press(c,fold);await c.settle();
+  assert.strictEqual(c.document.querySelector('dialog.todo-dialog[open]'),null,'folding does not open the dialog');
+  assert.deepStrictEqual(rows().map(r=>r.dataset.id),['todo-1'],'folded');
+  await show(c,'todos');
+  assert.deepStrictEqual(rows().map(r=>r.dataset.id),['todo-1'],'the fold is remembered');
+  press(c,rows()[0].querySelector('.todo-sub-toggle'));await c.settle();
+  assert.deepStrictEqual(rows().map(r=>r.dataset.id),['todo-1','todo-12'],'unfolded');
+  check(c,'nested sub-items');
 });
 
 test('a list row dropped on another status group moves the to-do there and keeps its priority',async t=>{

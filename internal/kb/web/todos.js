@@ -62,6 +62,27 @@ function todoListCollapsed(){
   try{const v=localStorage.getItem(todoListCollapseKey);const a=v==null?['completed']:JSON.parse(v);return new Set(Array.isArray(a)?a:[]);}catch{return new Set(['completed']);}
 }
 function saveTodoListCollapsed(set){try{localStorage.setItem(todoListCollapseKey,JSON.stringify([...set]));}catch{}}
+// Parents whose sub-items are folded in the list view (to-do IDs).
+const todoSubCollapseKey='kb.todo.list.subcollapsed';
+function todoSubCollapsed(){try{return new Set(JSON.parse(localStorage.getItem(todoSubCollapseKey)||'[]'));}catch{return new Set();}}
+function saveTodoSubCollapsed(set){try{localStorage.setItem(todoSubCollapseKey,JSON.stringify([...set].slice(-500)));}catch{}}
+// todoNest orders one list group as a tree: each sub-item whose parent is in
+// the same group follows its parent (in the group's order) and is marked
+// nested; a sub-item whose parent is elsewhere stays a top-level row.
+function todoNest(rows){
+  const here=new Set(rows.map(t=>t.id)),kids=new Map(),out=[];
+  for(const t of rows)if(t.parent_id&&here.has(t.parent_id)){
+    if(!kids.has(t.parent_id))kids.set(t.parent_id,[]);
+    kids.get(t.parent_id).push(t);
+  }
+  for(const t of rows){
+    if(t.parent_id&&here.has(t.parent_id))continue;
+    const sub=kids.get(t.id)||[];
+    out.push({t,nested:false,kids:sub});
+    sub.forEach((k,i)=>out.push({t:k,nested:true,kids:[],parent:t.id,more:i<sub.length-1}));
+  }
+  return out;
+}
 function todoStatusIcon(s){const i=el('span',undefined,'todo-st-icon todo-st-'+s);i.setAttribute('aria-hidden','true');return i;}
 function todoPriorityIcon(p){
   const i=el('span',undefined,'todo-pri-icon todo-pri-'+p);i.title='우선순위 '+(todoPriorityLabel[p]||p);
@@ -140,11 +161,15 @@ function todoLive(project,root,reload,badge,busy=()=>false){
 // completed page: priority and status icons, (parent ›) title, chips,
 // assignee initial and date. open runs on click or Enter; stale is the
 // list_stale_todos entry, if any.
-function todoListRow(t,{open,stale}={}){
-  const r=el('li',undefined,'todo-list-row'+(t.resolution==='dropped'?' dropped':''));r.tabIndex=0;r.dataset.id=t.id;
+// nested puts the row under its parent (tree line, no "parent ›" prefix;
+// more when another sub-item follows);
+// kids is the number of sub-items shown under it, with expanded and
+// onToggle for their fold button.
+function todoListRow(t,{open,stale,nested,more,kids=0,expanded=true,onToggle}={}){
+  const r=el('li',undefined,'todo-list-row'+(t.resolution==='dropped'?' dropped':'')+(nested?' todo-list-sub':'')+(more?' todo-sub-more':''));r.tabIndex=0;r.dataset.id=t.id;
   r.setAttribute('aria-label',`${t.title}, ${todoStatusLabel[t.status]}${t.resolution==='dropped'?' (폐기)':''}, 우선순위 ${todoPriorityLabel[t.priority]||t.priority}`);
   const title=el('span',undefined,'todo-list-title');
-  if(t.parent_id)title.append(el('span',(t.parent_title||'상위 할 일')+' ›','todo-list-parent'));
+  if(t.parent_id&&!nested)title.append(el('span',(t.parent_title||'상위 할 일')+' ›','todo-list-parent'));
   title.append(el('span',t.title,'todo-list-text'));
   const chips=el('span',undefined,'todo-list-chips');
   if(t.category)chips.append(el('span',t.category,'todo-category'));
@@ -163,7 +188,18 @@ function todoListRow(t,{open,stale}={}){
     date.textContent=todoShortDate(at);date.title=(t.status==='completed'?'완료 ':'수정 ')+(at||'');
   }
   r.dataset.priority=t.priority;
-  r.append(todoPriorityIcon(t.priority),todoStatusIcon(t.status),title,chips,who,date);
+  const lead=[];
+  if(nested){const line=el('span',undefined,'todo-tree');line.setAttribute('aria-hidden','true');lead.push(line);}
+  else if(kids&&onToggle){
+    const fold=el('button',expanded?'▾':'▸','todo-sub-toggle');fold.type='button';
+    fold.setAttribute('aria-expanded',String(expanded));
+    fold.title=`하위 항목 ${kids}개 ${expanded?'접기':'펼치기'}`;fold.setAttribute('aria-label',fold.title);
+    fold.addEventListener('click',e=>{e.stopPropagation();onToggle();});
+    fold.addEventListener('keydown',e=>e.stopPropagation());
+    fold.addEventListener('mousedown',e=>e.stopPropagation());
+    lead.push(fold);
+  }else if(onToggle)lead.push(el('span',undefined,'todo-sub-spacer'));
+  r.append(...lead,todoPriorityIcon(t.priority),todoStatusIcon(t.status),title,chips,who,date);
   if(open){
     r.addEventListener('click',open);
     r.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target===r){e.preventDefault();open();}});
@@ -212,7 +248,7 @@ async function todosPage(){
   // complete: ctx.todos holds every to-do, so the dialog can pick relations.
   const ctx={todos:[],members:[],stale:new Map(),staleDays:14,reload:refresh,complete:true};
   let generation=0;
-  const collapsed=todoCollapsed(),listCollapsed=todoListCollapsed();
+  const collapsed=todoCollapsed(),listCollapsed=todoListCollapsed(),subCollapsed=todoSubCollapsed();
   const hidden={status:todoHidden('status',todoBoardStatuses.map(x=>x[0])),priority:todoHidden('priority',todoPriorities.map(x=>x[0]))};
   const hiddenCount=()=>hidden.status.size+hidden.priority.size;
   const shownStatuses=()=>todoBoardStatuses.filter(([s])=>!hidden.status.has(s));
@@ -366,7 +402,10 @@ async function todosPage(){
       if(open){
         const ul=el('ul',undefined,'todo-list-rows');
         const shown=s==='completed'?rows.slice(0,todoListDoneLimit):rows;
-        for(const t of shown)ul.append(todoRow(t));
+        for(const n of todoNest(shown)){
+          if(n.nested&&subCollapsed.has(n.parent))continue;
+          ul.append(todoRow(n.t,n));
+        }
         group.append(ul);
         if(shown.length<rows.length){
           const more=el('p',undefined,'todo-list-more small muted');
@@ -384,8 +423,10 @@ async function todosPage(){
     if(!items.length&&!done.length&&ctx.todos.length)board.append(el('p','조건에 맞는 할 일이 없습니다.','empty'));
     if(!ctx.todos.length)board.append(el('p',canWrite?'아직 할 일이 없습니다. 오른쪽 위 “새 할 일” 버튼으로 추가하세요.':'아직 할 일이 없습니다.','empty'));
   }
-  function todoRow(t){
-    const r=todoListRow(t,{open:()=>todoDialog(root,project,ctx,t),stale:ctx.stale.get(t.id)});
+  function todoRow(t,n={}){
+    const kids=(n.kids||[]).length,expanded=!subCollapsed.has(t.id);
+    const r=todoListRow(t,{open:()=>todoDialog(root,project,ctx,t),stale:ctx.stale.get(t.id),nested:n.nested,more:n.more,kids,expanded,
+      onToggle:()=>{expanded?subCollapsed.add(t.id):subCollapsed.delete(t.id);saveTodoSubCollapsed(subCollapsed);draw();}});
     if(canWrite&&t.status!=='completed')draggable(r,t);
     return r;
   }
