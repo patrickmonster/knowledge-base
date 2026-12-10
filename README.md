@@ -118,13 +118,32 @@ URL: https://<your-domain>/mcp
 Authorization: Bearer <발급받은 MCP 키>
 ```
 
-클라이언트는 Streamable HTTP와 직접 설정하는 Authorization 헤더를 지원해야 합니다. 웹 로그인 세션 자체를 MCP 자격 증명으로 사용하지 않습니다. OAuth 연결만 지원하는 클라이언트는 현재 지원하지 않습니다.
+클라이언트는 Streamable HTTP를 지원해야 합니다. 웹 로그인 세션 자체를 MCP 자격 증명으로 사용하지 않습니다. Authorization 헤더를 직접 설정할 수 없는 OAuth 전용 클라이언트(Gemini 맞춤형 연결 앱 등)는 아래 **OAuth 연결**을 사용합니다.
+
+### OAuth 연결 (Gemini 등)
+
+MCP 인증 사양(OAuth 2.1)을 따릅니다. 키 없이 `/mcp`를 호출하면 `401`과 `WWW-Authenticate: Bearer resource_metadata="<주소>/.well-known/oauth-protected-resource/mcp"`를 돌려주고, 클라이언트는 다음 메타데이터로 인가 서버를 찾습니다.
+
+| 경로 | 내용 |
+|---|---|
+| `GET /.well-known/oauth-protected-resource[/mcp]` | 보호 리소스 메타데이터(RFC 9728) |
+| `GET /.well-known/oauth-authorization-server` | 인가 서버 메타데이터(RFC 8414) |
+| `POST /oauth/register` | 동적 클라이언트 등록(RFC 7591). https 또는 localhost http 리디렉션만 허용, IP당 시간당 20회 |
+| `GET /oauth/authorize` | 인가 코드 + PKCE(S256 필수). 승인 화면 `/oauth.html`로 넘긴다 |
+| `POST /oauth/token` | `authorization_code`, `refresh_token`. 공개 클라이언트(`none`)와 `client_secret_post`·`client_secret_basic` |
+| `POST /oauth/revoke` | 토큰 폐기(RFC 7009) |
+
+- 사용자는 승인 화면에서 평소처럼 로그인(비밀번호·2단계 인증)하고 허용 작업(조회 전용 또는 조회·추가·수정)을 고른다. 범위는 내가 참여한 모든 프로젝트다.
+- 액세스 토큰은 MCP 키 한 행으로 발급되고 1시간 유효하다. 갱신 토큰(30일, 사용할 때마다 교체)으로 같은 행의 키를 새 값으로 바꾼다. 그래서 키의 권한 검사·감사·폐기가 그대로 적용되고, **MCP 접속 키** 화면에 `OAuth · <앱 이름>`(상태 `OAuth 연결`)으로 보이며 폐기하면 연결이 끊긴다. 비밀번호 변경·재설정, 계정 비활성화 때도 끊긴다.
+- 앱이 클라이언트 ID·비밀번호를 요구하거나 자동 등록을 하지 않으면, **MCP 접속 키** 화면의 **OAuth 연결** 카드에 앱의 리디렉션 URI를 넣어 클라이언트를 만들고 ID·비밀번호(한 번만 표시)를 앱에 넣는다.
+- Gemini: MCP 서버 URL에 `<주소>/mcp`를 넣는다. 클라이언트 ID·비밀번호 칸은 비워 두고 시도하고, 실패하면 Gemini의 **리디렉션 URI 복사** 값으로 위 카드에서 클라이언트를 만들어 넣는다.
+- 쓰이지 않은 동적 등록 클라이언트는 7일 뒤, 만료된 인가 코드는 하루 뒤 정리된다.
 
 영구 키는 새 키 발급 시 **만료 없음 (영구)**을 선택합니다. 기존 키의 만료일은 자동으로 바뀌지 않습니다. 영구 키도 폐기, 비밀번호 변경·재설정, 계정 비활성화 시 차단되며 현재 프로젝트 권한을 따릅니다.
 
 접속 키 화면의 **MCP 연결 가이드**에서 현재 환경의 주소와 Codex·Cursor 설정 예시를 복사할 수 있습니다. 실제 키 대신 `KNOWLEDGE_BASE_API_KEY` 환경변수를 참조하므로 실행 중인 클라이언트에 해당 변수를 전달해야 합니다. GUI 앱은 터미널의 변수나 프로젝트 `.env` 파일을 자동으로 읽지 않을 수 있습니다.
 
-[공식 OpenAI MCP 안내](https://learn.chatgpt.com/docs/extend/mcp)의 `bearer_token_env_var`와 [Cursor 공식 안내](https://cursor.com/docs/mcp)의 헤더 환경변수 참조 방식을 사용합니다. OAuth 전용 연결은 지원하지 않습니다.
+[공식 OpenAI MCP 안내](https://learn.chatgpt.com/docs/extend/mcp)의 `bearer_token_env_var`와 [Cursor 공식 안내](https://cursor.com/docs/mcp)의 헤더 환경변수 참조 방식을 사용합니다. OAuth 전용 클라이언트는 위 OAuth 연결을 사용합니다.
 
 키 발급 API는 `never_expires: true`와 `days: 0`(또는 생략)을 받으면 만료 없음 키를 생성합니다. `never_expires`가 없거나 `false`이면 기존 동작대로 `days` 기본값은 30, 허용 범위는 1~90입니다. 만료 없음과 양수 일수를 함께 지정하면 거절합니다. 영구 키는 목록의 `expires_at`과 발급 응답의 `expires_in_days`가 `null`입니다.
 

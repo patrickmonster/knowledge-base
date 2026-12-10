@@ -168,7 +168,8 @@ func (s *Store) RevokeKey(ctx context.Context, actor Identity, id string) (any, 
 func (s *Store) ListKeys(ctx context.Context, actor Identity) (any, error) {
 	return s.Perform(ctx, actor, "list_api_keys", "", false, false, func(tx *sql.Tx) (any, error) {
 		return many[map[string]any](ctx, tx, `SELECT jsonb_build_object('id',k.id,'user_id',k.user_id,'user_name',u.name,
-		'name',k.name,'prefix',k.prefix,'access',k.access,'project_id',k.project_id,'expires_at',k.expires_at,'revoked_at',k.revoked_at)
+		'name',k.name,'prefix',k.prefix,'access',k.access,'project_id',k.project_id,'expires_at',k.expires_at,'revoked_at',k.revoked_at,
+		'oauth',EXISTS(SELECT 1 FROM oauth_grants g WHERE g.api_key_id=k.id AND g.refresh_expires_at>now()))
 		FROM api_keys k JOIN users u ON u.id=k.user_id WHERE k.user_id=$1 OR EXISTS(SELECT 1 FROM users WHERE id=$1 AND global_role='admin')
 		ORDER BY k.created_at DESC LIMIT 200`, actor.User.ID)
 	})

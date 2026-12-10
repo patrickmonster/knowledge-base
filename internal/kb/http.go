@@ -389,6 +389,7 @@ func (a *App) Handler() http.Handler {
 		}
 		return tool.Call(r.Context(), id, raw)
 	})
+	a.oauthRoutes(mux)
 	for _, method := range []string{"GET", "POST", "DELETE"} {
 		mux.HandleFunc(method+" /mcp", a.mcp)
 	}
@@ -402,6 +403,12 @@ func (a *App) Handler() http.Handler {
 		w.Header().Set("Content-Security-Policy", "default-src 'self'; img-src 'self' blob:; script-src 'self'; style-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'")
 		if a.secure {
 			w.Header().Set("Strict-Transport-Security", "max-age=31536000")
+		}
+		if isOAuthPublicPath(r.URL.Path) {
+			// Token-only endpoints without cookies: any origin may call them.
+			w.Header().Set("Access-Control-Allow-Origin", "*")
+			w.Header().Set("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
+			w.Header().Set("Access-Control-Allow-Headers", "Authorization, Content-Type, MCP-Protocol-Version")
 		}
 		limit, timeout := int64(1<<20), 30*time.Second
 		if r.Method == "PUT" && strings.HasPrefix(r.URL.Path, "/api/attachments/") && strings.HasSuffix(r.URL.Path, "/content") {
@@ -532,7 +539,12 @@ func (a *App) mcp(w http.ResponseWriter, r *http.Request) {
 			a.fail(w, logerr)
 			return
 		}
-		w.Header().Set("WWW-Authenticate", `Bearer realm="knowledge-base"`)
+		// RFC 9728: points OAuth-only clients (e.g. Gemini) at the authorization server.
+		challenge := `Bearer realm="knowledge-base", resource_metadata="` + a.resourceMetadataURL() + `"`
+		if raw != "" {
+			challenge += `, error="invalid_token"`
+		}
+		w.Header().Set("WWW-Authenticate", challenge)
 		a.fail(w, err)
 		return
 	}
