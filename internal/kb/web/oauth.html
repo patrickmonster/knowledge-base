@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="ko">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>지식베이스 · MCP 연결 승인</title><link rel="stylesheet" href="/style.css"><script defer src="/oauth.js"></script></head>
+<body>
+<div id="notice" role="status" aria-live="polite" hidden></div>
+<main class="auth">
+  <div class="mark">K</div>
+  <h1>MCP 연결 승인</h1>
+  <p id="oauth-status" class="muted">요청을 확인하는 중입니다…</p>
+  <form id="login-form" class="card" hidden><h2>로그인</h2><p class="muted small">연결을 승인하려면 지식베이스 계정으로 로그인하세요.</p><label>이메일<input name="email" type="email" autocomplete="username" required></label><label>비밀번호<input name="password" type="password" autocomplete="current-password" required></label><button>로그인</button></form>
+  <form id="mfa-form" class="card" hidden><h2>2단계 인증</h2><p class="muted small">인증 앱의 6자리 코드 또는 복구 코드를 입력하세요.</p><label>인증 코드<input name="code" autocomplete="one-time-code" required></label><button>확인</button></form>
+  <form id="consent-form" class="card" hidden>
+    <h2 id="consent-title"></h2>
+    <p class="muted small" id="consent-user"></p>
+    <p class="small">승인하면 이 앱이 <strong>내 계정 권한으로</strong> 참여한 프로젝트의 지식베이스 MCP 도구를 사용합니다. 연결은 <strong>MCP 접속 키</strong> 화면에서 언제든 폐기할 수 있습니다.</p>
+    <p class="muted small" id="consent-redirect"></p>
+    <label>허용 작업<select name="access"><option value="read_write">조회·추가·수정</option><option value="read_only">조회 전용</option></select></label>
+    <div class="actions"><button id="approve" type="submit">승인</button><button id="deny" type="button" class="secondary">거부</button></div>
+  </form>
+</main>
+</body></html>

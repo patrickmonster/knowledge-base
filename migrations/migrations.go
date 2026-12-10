@@ -160,3 +160,6 @@ var DocumentArea string
 
 //go:embed 053_todo_events.sql
 var TodoEvents string
+
+//go:embed 054_oauth.sql
+var OAuth string

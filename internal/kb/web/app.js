@@ -297,10 +297,23 @@ async function keys(){
   list.append(table(['이름 / 사용자','권한','만료','상태',''],items.map(k=>[
     k.name+' / '+k.user_name,k.access==='read_only'?'조회 전용':'조회·추가·수정',
     k.expires_at?new Date(k.expires_at).toLocaleDateString():'만료 없음',
-    k.revoked_at?'폐기됨':k.expires_at&&new Date(k.expires_at)<new Date()?'만료':'유효',
+    k.revoked_at?'폐기됨':k.oauth?'OAuth 연결 (자동 갱신)':k.expires_at&&new Date(k.expires_at)<new Date()?'만료':'유효',
     k.revoked_at?'—':btn('폐기',async()=>{if(!confirm('이 키의 접속을 차단할까요?'))return;await api('/api/keys/revoke',{id:k.id});await render('keys');},'danger')
   ])));
-  root.append(list);return root;
+  root.append(list);
+  try{root.append(await oauthClientsCard());}catch(e){root.append(el('p','OAuth 클라이언트를 불러오지 못했습니다: '+e.message,'muted'));}
+  return root;
+}
+// OAuth: Gemini 등 표준 OAuth만 받는 MCP 클라이언트. 동적 등록을 지원하면 MCP 주소만 넣으면 되고,
+// 클라이언트 ID·비밀번호를 요구하면 여기서 만든 값을 넣는다.
+async function oauthClientsCard(){
+  const items=await api('/api/oauth/clients'),c=card('OAuth 연결 (Gemini 등)');
+  c.append(el('p','표준 OAuth만 지원하는 앱은 MCP 서버 주소 '+me.mcpURL+' 만 입력하면 로그인·승인 화면으로 연결됩니다. 앱이 클라이언트 ID와 비밀번호를 요구하거나 자동 등록에 실패하면, 앱의 리디렉션 URI를 복사해 아래에서 클라이언트를 만든 뒤 값을 넣으세요.','small muted'));
+  const f=el('form');field(f,'앱 이름','name');field(f,'리디렉션 URI','redirect_uri','url');
+  formSubmit(f,'클라이언트 만들기',async d=>{const r=await api('/api/oauth/clients',d);await render('keys');secret('OAuth 클라이언트',`클라이언트 ID: ${r.client.client_id}\n클라이언트 비밀번호: ${r.client_secret}`,'비밀번호는 지금 한 번만 표시됩니다. 앱의 OAuth 클라이언트 ID·비밀번호 칸에 넣으세요.');});
+  c.append(f);
+  c.append(table(['앱 / 클라이언트 ID','리디렉션 URI','연결','관리'],items.map(x=>[x.client_name+' / '+x.client_id,(x.redirect_uris||[]).join(', '),String(x.connections),btn('폐기',async()=>{if(!confirm('이 클라이언트와 연결을 모두 끊을까요?'))return;await api('/api/oauth/clients/revoke',{client_id:x.client_id});await render('keys');},'danger')])));
+  return c;
 }
 async function account(){const root=el('div'),info=card('내 정보');info.append(el('p',me.name+' · '+me.email),el('p','권한: '+me.global_role,'small muted'),el('code',me.id),btn('사용자 ID 복사',async()=>{await navigator.clipboard.writeText(me.id);notify('복사했습니다.');}));const c=card('비밀번호 변경'),f=el('form');field(f,'현재 비밀번호','current','password').autocomplete='current-password';const next=field(f,'새 비밀번호 (6~128자)','next','password');next.minLength=6;next.maxLength=128;next.autocomplete='new-password';field(f,'새 비밀번호 확인','confirmation','password').autocomplete='new-password';f.append(el('p','변경하면 모든 로그인 세션과 MCP 키가 만료됩니다.','small muted'));formSubmit(f,'비밀번호 변경',async d=>{if(d.next!==d.confirmation)throw Error('비밀번호가 일치하지 않습니다.');await api('/api/password',{current:d.current,next:d.next});me=null;showLogin();notify('변경되었습니다. 다시 로그인하세요.');});c.append(f);root.append(info,await mfaCard(),await discordLinkCard(),c);return root;}
 async function users(){const items=await api('/api/admin/users'),root=el('div'),c=card('사용자 초대'),f=el('form');field(f,'이름','name');field(f,'이메일','email','email');formSubmit(f,'초대 링크 만들기',async d=>{const result=await api('/api/admin/invite',d);await render('users');secret('사용자 초대',result.invitation_url,'이 링크를 해당 사용자에게 직접 전달하세요. 메일은 자동 발송하지 않습니다. 링크는 24시간 동안 한 번 사용할 수 있습니다.');});c.append(f);root.append(c);const list=card('팀 사용자 · 최근 200명');list.append(table(['사용자','상태','2단계 인증','역할','관리'],items.map(u=>{const identity=el('div');identity.append(el('strong',u.name),el('div',u.email),el('code',u.id));const role=el('select');for(const v of ['member','admin']){const o=el('option',v);o.value=v;o.selected=u.global_role===v;role.append(o);}role.disabled=u.id===me.id;const actions=el('div',undefined,'actions');if(u.id!==me.id){actions.append(btn('역할 저장',async()=>{if(!confirm('역할을 변경하고 기존 로그인·접속 키를 만료시킬까요?'))return;await api('/api/admin/users',{user_id:u.id,disabled:u.disabled,global_role:role.value});await render('users');}),btn(u.disabled?'활성화':'비활성화',async()=>{if(!confirm('사용자 상태를 변경하고 기존 접속을 만료시킬까요?'))return;await api('/api/admin/users',{user_id:u.id,disabled:!u.disabled,global_role:u.global_role});await render('users');},u.disabled?'secondary':'danger'));}if(u.mfa_enabled&&u.id!==me.id)actions.append(mfaResetButton(u));if(!u.disabled)actions.append(btn(u.activated?'비밀번호 재설정':'초대 재발급',async()=>{const result=await api('/api/admin/invite',{reset_user_id:u.id});secret('비밀번호 설정 링크',result.invitation_url,'해당 사용자에게 직접 전달하세요. 설정 완료 시 기존 로그인과 MCP 키가 만료됩니다.');}));return[identity,u.disabled?'비활성':u.activated?'활성':'초대 대기',u.mfa_enabled?'사용':'—',role,actions];})));root.append(list);return root;}

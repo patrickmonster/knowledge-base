@@ -312,6 +312,9 @@ func (s *Store) Cleanup(ctx context.Context) error {
 		DELETE FROM invitations WHERE expires_at<now()-interval '7 days';
 		DELETE FROM mfa_challenges WHERE expires_at<now();
 		DELETE FROM user_mfa WHERE enabled_at IS NULL AND created_at<now()-interval '1 day';
-		DELETE FROM github_webhook_deliveries WHERE received_at<now()-interval '30 days'`)
+		DELETE FROM github_webhook_deliveries WHERE received_at<now()-interval '30 days';
+		DELETE FROM oauth_codes WHERE expires_at<now()-interval '1 day';
+		DELETE FROM oauth_clients c WHERE c.registered_by IS NULL AND c.created_at<now()-interval '7 days'
+			AND NOT EXISTS(SELECT 1 FROM oauth_grants g WHERE g.client_id=c.id)`)
 	return err
 }
