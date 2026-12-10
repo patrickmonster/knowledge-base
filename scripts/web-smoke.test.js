@@ -290,6 +290,38 @@ test('a search shows matching sub-items under a folded parent and clearing it re
   check(c,'search over folded sub-items');
 });
 
+test('board cards nest sub-items under a parent in the same cell, fold with the list and unfold while searching',async t=>{
+  const c=await open(t,'full');
+  await showBoard(c);
+  const cell=()=>c.document.querySelector('.todo-card[data-id="todo-1"]').closest('.todo-cell');
+  const ids=()=>[...cell().querySelectorAll('.todo-card')].map(n=>n.dataset.id);
+  // todo-12 shares todo-1's cell (in progress, high).
+  assert.deepStrictEqual(ids(),['todo-1','todo-12']);
+  const sub=cell().querySelector('.todo-card[data-id="todo-12"]');
+  assert.ok(sub.classList.contains('todo-card-sub'),'the sub-item card is nested');
+  assert.strictEqual(sub.querySelector('.todo-parent'),null,'no parent line when nested');
+  // A sub-item in another cell keeps its parent line.
+  const other=c.document.querySelector('.todo-card[data-id="todo-2"]');
+  assert.ok(!other.classList.contains('todo-card-sub'));
+  assert.match(other.querySelector('.todo-parent').textContent,/할 일 todo-1/);
+  const fold=()=>cell().querySelector('.todo-card[data-id="todo-1"] .todo-card-fold');
+  assert.match(fold().textContent,/하위 1/);
+  press(c,fold());await c.settle();
+  assert.strictEqual(c.document.querySelector('dialog.todo-dialog[open]'),null,'folding does not open the dialog');
+  assert.deepStrictEqual(ids(),['todo-1'],'folded');
+  assert.deepStrictEqual(JSON.parse(c.window.localStorage.getItem('kb.todo.list.subcollapsed')),['todo-1'],'the fold is shared with the list');
+  const box=c.document.querySelector('#page .todo-search');
+  const type=async q=>{box.value=q;box.dispatchEvent(new c.window.Event('input',{bubbles:true}));await c.settle();};
+  await type('todo-1');
+  assert.deepStrictEqual(ids(),['todo-1','todo-12'],'a matching sub-item is shown while searching');
+  assert.ok(fold().disabled);
+  await type('');
+  assert.deepStrictEqual(ids(),['todo-1'],'the saved fold is back');
+  press(c,fold());await c.settle();
+  assert.deepStrictEqual(ids(),['todo-1','todo-12'],'unfolded');
+  check(c,'board nested sub-items');
+});
+
 test('a list row dropped on another status group moves the to-do there and keeps its priority',async t=>{
   const c=await open(t,'full');
   await show(c,'todos');
