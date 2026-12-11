@@ -107,6 +107,7 @@ function mockAPI(variant){
     save_rule:()=>rule('rule-9','personal'),
     delete_rule:()=>({deleted:true}),
     set_rule_enabled:()=>rule('rule-1','project',{enabled:false}),
+    copy_rules:b=>({source_project_id:b.source_project_id,target_project_id:b.target_project_id,scope:b.scope,copied:[rule('rule-8',b.scope,{project_id:b.target_project_id})],skipped_duplicates:1}),
     review_document:b=>document({id:b.document_id}),
     link_documents:()=>({link:{},created:true}),
     unlink_documents:()=>({removed:true}),

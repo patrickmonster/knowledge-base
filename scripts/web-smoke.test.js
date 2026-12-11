@@ -486,6 +486,42 @@ test('upstream page picks the upstream from a table of the caller\'s other proje
   assert.ok(c.document.querySelector('.upstream-by-id input[name="upstream_project_id"]'),'ID fallback stays available');
 });
 
+test('rules are copied to another project the caller may write them in',async t=>{
+  const base=mockAPI('full');
+  const mine=[PROJECT,{...PROJECT,id:'project-2',slug:'design',name:'디자인 시안',role:'viewer'},{...PROJECT,id:'project-4',slug:'spec',name:'공통 명세',role:'admin'}];
+  const c=await openConsole(r=>r.path==='/api/tools/list_projects'?(r.body.offset?[]:mine):base(r));
+  t.after(()=>c.close());
+  const openCopy=async tab=>{
+    await show(c,'rules');
+    press(c,[...c.document.querySelectorAll('#page .rules-tab')].find(b=>b.textContent.startsWith(tab)));
+    press(c,[...c.document.querySelectorAll('#page .rules-add-slot button')].find(b=>b.textContent==='다른 프로젝트로 복사'));
+    await c.settle();check(c,'rules › copy › '+tab);
+    return c.document.querySelector('dialog.rule-copy-dialog');
+  };
+  const submit=async d=>{d.querySelector('form').dispatchEvent(new c.window.Event('submit',{bubbles:true,cancelable:true}));await c.settle();};
+  const sent=()=>c.requests.filter(r=>r.path==='/api/tools/copy_rules').map(r=>r.body);
+
+  // Project rules go only to projects the caller owns or administers.
+  let d=await openCopy('소유자 규칙');
+  assert.deepStrictEqual([...d.querySelectorAll('select[name="target_project_id"] option')].map(o=>o.textContent),['공통 명세']);
+  const boxes=[...d.querySelectorAll('.rule-copy-list input')];
+  assert.deepStrictEqual(boxes.map(b=>b.checked),[true,true]);
+  assert.match(d.querySelector('.rule-copy-list').textContent,/\(미사용\)/);
+  boxes[1].checked=false;
+  await submit(d);check(c,'rules › copy › submit');
+  assert.deepStrictEqual(sent(),[{source_project_id:PROJECT.id,target_project_id:'project-4',scope:'project',rule_ids:['rule-1']}]);
+  assert.strictEqual(c.document.querySelector('dialog.rule-copy-dialog'),null,'the dialog closes after copying');
+  assert.match(c.document.querySelector('#notice').textContent,/공통 명세.*1개를 복사.*1개는 건너뛰었습니다/);
+
+  // Personal rules can go to any other project; nothing chosen sends nothing.
+  d=await openCopy('개별 규칙');
+  assert.deepStrictEqual([...d.querySelectorAll('select[name="target_project_id"] option')].map(o=>o.textContent),['디자인 시안','공통 명세']);
+  d.querySelector('.rule-copy-list input').checked=false;
+  await submit(d);
+  assert.strictEqual(sent().length,1);
+  assert.match(c.notices.at(-1),/하나 이상 선택/);
+});
+
 test('search results mark documents that need a recheck',async t=>{
   const c=await open(t,'full');
   await show(c,'search');
