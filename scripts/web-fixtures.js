@@ -58,6 +58,8 @@ const recheckDigest=full=>({project_id:PROJECT.id,generated_at:T,by_owner:full?[
 const vectorPoints=()=>Array.from({length:12},(_,i)=>({id:'chunk-'+i,document_id:'doc-'+(i%3+1),title:'문서 '+(i%3+1),kind:['reference','decision','history'][i%3],position:i,revision:1,excerpt:'발췌 '+i,x:Math.cos(i),y:Math.sin(i),z:Math.cos(i*2)}));
 const revisions=()=>[{document_id:'doc-1',revision:2,reason:'내용 보완',actor_id:ME.id,created_at:T},{document_id:'doc-1',revision:1,reason:'',actor_id:OTHER.id,created_at:T}];
 
+const ddlDocument=()=>document({id:'doc-ddl',title:'스키마: 문서 (documents)',tags:['스키마','DDL설계서','table:projects'],content:'# 스키마: 문서\n\n## 테이블\n\n| 테이블 | 역할 | 행 단위 |\n| --- | --- | --- |\n| documents | 지식 문서 | 문서 1건 |\n\n## 주요 컬럼과 제약\n\n| 테이블.컬럼 | 형식 | 제약 | 이유 |\n| --- | --- | --- | --- |\n| documents.kind | text | CHECK | 종류 제한 |\n\n## 인덱스\n\n| 인덱스 | 컬럼 | 쓰는 쿼리 |\n| --- | --- | --- |\n| documents_project | documents(project_id, updated_at) | 목록 |\n\n```sql\nCREATE TABLE documents (\n  id uuid PRIMARY KEY,\n  project_id uuid NOT NULL REFERENCES projects(id) ON DELETE CASCADE,\n  kind text NOT NULL\n);\nCOMMENT ON TABLE documents IS \'지식 문서\';\n```\n'});
+
 // mockAPI returns the respond function for openConsole.
 function mockAPI(variant){
   const full=variant==='full';
@@ -74,7 +76,8 @@ function mockAPI(variant){
     set_task_prompt_enabled:()=>taskPrompt('prompt-1',{enabled:false}),
     list_documents:b=>b.offset?[]:list([{...document(full?{area_id:'area-1'}:{}),content:undefined,needs_recheck:true,days_since_update:120,stale_after_days:90},{...document({id:'doc-2',title:'이전 결정',kind:'decision',status:b.status||'draft',tags:[],source_url:null,revision:1}),content:undefined,needs_recheck:false,days_since_update:1,stale_after_days:90}]),
     update_document:b=>document({id:b.document_id,revision:(b.expected_revision||1)+1}),
-    get_document:b=>b.revision&&b.revision<2?document({id:b.document_id,revision:b.revision,content:'# 이전 본문\n',tags:['구조']}):document({id:b.document_id,...(full?{links:links(true),recheck}:{})}),
+    grep_documents:()=>({documents:list([{document_id:'doc-ddl',title:'스키마: 문서 (documents)',kind:'reference',status:'active',tags:['스키마'],updated_at:T,matches:[]}]),has_more:false,next_offset:null}),
+    get_document:b=>b.document_id==='doc-ddl'?ddlDocument():b.revision&&b.revision<2?document({id:b.document_id,revision:b.revision,content:'# 이전 본문\n',tags:['구조']}):document({id:b.document_id,...(full?{links:links(true),recheck}:{})}),
     get_document_history:()=>full?revisions():revisions().slice(0,1),
     get_document_links:()=>links(full),
     search_across_projects:()=>({hits:list([hit({recheck,superseded_by:[{document_id:'doc-9',title:'새 결정'}],truncated:true}),hit({document_id:'doc-2',title:'이전 결정',kind:'decision'})]),retrieval:'hybrid',unindexed_chunks:full?2:0,projects:[{id:PROJECT.id,slug:PROJECT.slug,name:PROJECT.name,role:'owner'}],...(full?{expanded_terms:['동의어'],warning:'임베딩 대기 중',omitted_projects:1,issues:[{issue_id:'issue-2',project_id:PROJECT.id,project_slug:PROJECT.slug,project_name:PROJECT.name,kind:'question',title:'세션 만료',status:'answered',blocking:true,updated_at:T,position:0,excerpt:'세션 만료 시간은?',score:0.03,citation:'issue://'+PROJECT.id+'/issue-2'}],unindexed_issue_chunks:1}:{})}),

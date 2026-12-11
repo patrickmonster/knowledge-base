@@ -131,3 +131,24 @@ html:has(dialog[open]){overflow:hidden}dialog{overscroll-behavior:contain}
 #oauth-status.error{color:var(--uomo-red)}
 .todo-card{position:relative}.todo-card-fold{float:right;margin:-4px -6px 2px 8px;padding:2px 6px;min-height:0;border:0;background:none;color:#767676;font-size:11px;cursor:pointer;border-radius:4px;white-space:nowrap}.todo-card-fold:hover:not(:disabled){background:#eeeeee;color:#222222}.todo-card-fold:disabled{cursor:default;opacity:.45}.todo-card.todo-card-sub{margin-left:16px;margin-top:-2px}.todo-card.todo-card-sub::before{content:"";position:absolute;left:-11px;top:-9px;height:calc(50% + 9px);width:8px;border-left:1px solid #c2c2c2;border-bottom:1px solid #c2c2c2;border-bottom-left-radius:6px}
 .todo-card.todo-card-sub.todo-sub-more::after{content:"";position:absolute;left:-11px;top:50%;bottom:-9px;border-left:1px solid #c2c2c2}
+/* DDL 스키마 */
+.ddl-search{align-items:end}
+.ddl-search label:first-child{flex:1;min-width:12rem}
+.ddl-table tbody tr{cursor:pointer}
+.ddl-table tbody tr:hover,.ddl-table tbody tr:focus{background:#f3f7f4;outline:none}
+.ddl-name code{font-size:15px}
+.ddl-name .pill{margin-left:8px}
+.ddl-hit{margin:4px 0 0;color:#235e46}
+.ddl-sources{display:flex;flex-direction:column;gap:2px}
+.ddl-line{margin:0 0 2px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;white-space:pre-wrap;word-break:break-word}
+.ddl-detail section{margin-top:18px}
+.ddl-detail h3{font-size:15px;margin:0 0 8px}
+.ddl-detail tr.ddl-match{background:#eef6ef}
+.ddl-flags{display:flex;flex-wrap:wrap;gap:4px;align-items:center}
+.ddl-pk{background:#235e46;color:#fff}
+.ddl-fk{background:#e8eef8;color:#2a4a7a}
+.ddl-doc-link{text-align:left}
+.ddl-dialog .document-dialog-head code{font-size:20px;margin:0}
+button.ddl-doc-link{text-transform:none;letter-spacing:0;font-weight:500}
+.ddl-detail .table-wrap{overflow-x:auto}
+.ddl-detail .table-wrap table{min-width:640px}
