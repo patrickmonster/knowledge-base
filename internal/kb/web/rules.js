@@ -49,6 +49,8 @@ async function rulesPage(){
     if(t.canEdit)addSlot.append(btn('규칙 추가',()=>openRuleDialog(c,t.label+' 추가','추가',{category:'work',title:'',body:''},async d=>{
       await tool('save_rule',{project_id:project.id,scope,...d});notify('규칙을 추가했습니다.');await reload();
     }),'rule-add'));
+    // Copying needs rights on the target project, not on this one.
+    if(t.rules.length)addSlot.append(btn('다른 프로젝트로 복사',()=>openRuleCopyDialog(c,project,scope,t.label,t.rules),'secondary rule-add'));
   };
   for(const [scope,t] of Object.entries(tabs)){
     const b=el('button',t.label+' ('+t.rules.length+')','rules-tab');b.type='button';b.setAttribute('role','tab');
@@ -120,6 +122,45 @@ function openRuleDialog(parent,heading,submitTitle,rule,onSubmit){
   dialog.addEventListener('close',()=>dialog.remove(),{once:true});
   dialog.addEventListener('click',e=>{if(e.target!==dialog)return;const r=dialog.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)dialog.close();});
   parent.append(dialog);dialog.showModal();form.querySelector('input[name="title"]')?.focus();
+}
+
+// Projects the caller can copy rules of this scope into: any other project for
+// personal rules, and for project rules only those they own or administer.
+function ruleCopyTargets(project,scope){
+  return projectList.filter(p=>p.id!==project.id&&(scope==='personal'||p.role==='owner'||p.role==='admin'));
+}
+
+// Copies the chosen rules of one tab into another project (copy_rules). The
+// current project is left as it is, so the page does not reload.
+function openRuleCopyDialog(parent,project,scope,label,rules){
+  const dialog=el('dialog',undefined,'rule-dialog rule-copy-dialog'),close=()=>dialog.close();
+  dialog.append(el('h2',label+'을 다른 프로젝트로 복사'));
+  const targets=ruleCopyTargets(project,scope);
+  if(!targets.length){
+    dialog.append(el('p',scope==='project'?'소유자 규칙은 내가 소유자이거나 관리자인 프로젝트로만 복사할 수 있습니다. 해당하는 다른 프로젝트가 없습니다.':'복사할 다른 프로젝트가 없습니다. 먼저 다른 프로젝트에 참여해 주세요.','empty'),btn('닫기',close));
+  }else{
+    const f=el('form',undefined,'rule-form');
+    selectField(f,'복사할 프로젝트','target_project_id',targets.map(p=>[p.id,p.name]));
+    const set=el('fieldset',undefined,'rule-copy-list');set.append(el('legend','복사할 규칙'));
+    const boxes=rules.map(r=>{
+      const l=el('label',undefined,'check'),i=el('input');i.type='checkbox';i.checked=true;i.value=r.id;
+      l.append(i,el('span','['+(ruleCategoryLabels[r.category]||r.category)+'] '+r.title+(r.enabled?'':' (미사용)')));set.append(l);return i;
+    });
+    f.append(set,el('p','내용과 사용·미사용 상태를 그대로 복사합니다. 대상 프로젝트에 같은 종류·제목·내용의 규칙이 이미 있으면 건너뜁니다. 복사한 뒤에는 서로 따로 관리됩니다.','small muted'));
+    formSubmit(f,'복사',async d=>{
+      const rule_ids=boxes.filter(i=>i.checked).map(i=>i.value);
+      if(!rule_ids.length)throw Error('복사할 규칙을 하나 이상 선택해 주세요.');
+      const out=await tool('copy_rules',{source_project_id:project.id,target_project_id:d.target_project_id,scope,rule_ids});
+      const name=targets.find(p=>p.id===d.target_project_id)?.name||'대상 프로젝트';
+      notify('“'+name+'”에 규칙 '+out.copied.length+'개를 복사했습니다.'+(out.skipped_duplicates?' 이미 있는 규칙 '+out.skipped_duplicates+'개는 건너뛰었습니다.':''));
+      close();
+    });
+    f.append(btn('취소',close));
+    dialog.append(f);
+  }
+  dialog.addEventListener('close',()=>dialog.remove(),{once:true});
+  dialog.addEventListener('click',e=>{if(e.target!==dialog)return;const r=dialog.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)dialog.close();});
+  parent.append(dialog);dialog.showModal();
 }
 
 function ruleForm(r,submitTitle,onSubmit,onCancel){

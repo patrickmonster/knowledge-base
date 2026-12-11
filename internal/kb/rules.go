@@ -278,6 +278,7 @@ func registerRuleTools(t Tools, s *Store) {
 	add(t, s, "save_rule", "Add or change a rule. scope personal: your own rules, any member. scope project: owner or admin in the web console only (MCP keys are refused). To change a rule pass rule_id and expected_revision.", true, func(in SaveRuleInput) string { return in.ProjectID }, saveRule)
 	add(t, s, "delete_rule", "Delete one of your personal rules, or (owner/admin in the web console) a project rule.", true, func(in RuleRef) string { return in.ProjectID }, deleteRule)
 	add(t, s, "set_rule_enabled", "Switch a rule on (enabled=true, 사용) or off (enabled=false, 미사용) without deleting it. Same permissions as delete_rule: your own personal rules, or (owner/admin in the web console) a project rule.", true, func(in SetRuleEnabledInput) string { return in.ProjectID }, setRuleEnabled)
+	add(t, s, "copy_rules", "Copy rules from one project to another you are also a member of. scope personal: your own rules into your own rules of the target, any member. scope project: owner or admin of the target in the web console only (MCP keys are refused). Omit rule_ids to copy every rule of the scope. Copies keep category, title, body and the on/off state and are independent of the source afterwards; rules the target already has (same category, title and body) are skipped. Only when the user asks.", true, func(in CopyRulesInput) string { return in.TargetProjectID }, copyRules)
 }
 
 // taskRules attaches the caller's rules to the task context; nil when there are none.
