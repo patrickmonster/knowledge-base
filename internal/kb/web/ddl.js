@@ -430,7 +430,8 @@ async function ddlPage(){
     const parts=[summary];
     if(truncated)parts.push(el('p',`문서가 많아 앞의 ${ddlDocLimit}건만 읽었습니다. 태그로 범위를 줄여 주세요.`,'small muted'));
     parts.push(list);
-    const used=docs.filter(d=>catalog.some(t=>t.sources.has(d.id))||(d.tags||[]).some(x=>/^(DDL설계서|스키마)$/i.test(x)));
+    // Work histories carry the 스키마 tag too; list them only when they define tables.
+    const used=docs.filter(d=>catalog.some(t=>t.sources.has(d.id))||(d.kind!=='history'&&(d.tags||[]).some(x=>/^(DDL설계서|스키마)$/i.test(x))));
     const docCard=card('설계 문서');
     if(!used.length)docCard.append(el('p','태그 DDL설계서·스키마가 붙은 문서가 없습니다.','empty'));
     else docCard.append(table(['문서','종류','테이블','수정'],used.map(d=>[docButton(d),(typeof documentKinds==='undefined'?d.kind:documentKinds[d.kind]||d.kind),String(catalog.filter(t=>t.sources.has(d.id)).length),d.updated_at?new Date(d.updated_at).toLocaleDateString():'—'])));
